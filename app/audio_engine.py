@@ -1,39 +1,23 @@
-<<<<<<< HEAD
 """Low-latency polyphonic stereo audio engine (stdlib-only resampling, zero numpy runtime dependency)."""
 
 import array
 import io
-=======
-"""Low-latency polyphonic stereo audio engine with round-robin micro-variants and device recovery."""
-
->>>>>>> a0898d220bd6a628337ad839f92cd20bf09ad8af
 import os
 import random
 import threading
 import time
 import wave
 from typing import Optional
-<<<<<<< HEAD
-=======
-import numpy as np
->>>>>>> a0898d220bd6a628337ad839f92cd20bf09ad8af
 
 from spatial_map import get_key_info, pan_to_stereo_gains
 
 
 class AudioEngine:
     """
-<<<<<<< HEAD
     Uses pygame-ce mixer (44.1kHz, 16-bit stereo, 256-sample buffer ~5.8ms) with:
     - Channel 0 reserved for seamless looping ambient soundscapes
     - Channels 1..31 for polyphonic keystrokes with post-play equal-power stereo panning
     - 3 round-robin pitch/timbre variants per sample built in memory via stdlib array/wave
-=======
-    Uses pygame.mixer (44.1kHz, 16-bit stereo, 256-sample buffer ~5.8ms) with:
-    - Channel 0 reserved for seamless looping ambient soundscapes
-    - Channels 1..31 for polyphonic keystrokes with post-play equal-power stereo panning
-    - 3 round-robin pitch/timbre variants per sample so rapid typing sounds organic
->>>>>>> a0898d220bd6a628337ad839f92cd20bf09ad8af
     - Automatic mixer re-initialization on audio device change / sleep resume
     """
 
@@ -96,7 +80,6 @@ class AudioEngine:
         self._load_switch(switch_id)
 
     def _build_variants(self, wav_path: str) -> list:
-<<<<<<< HEAD
         """Create 3 subtle pitch-shifted stereo Sound variants (+/- 1.2%) using stdlib only."""
         with wave.open(wav_path, "rb") as wf:
             sr = wf.getframerate()
@@ -136,25 +119,6 @@ class AudioEngine:
                 out_wf.writeframes(stereo.tobytes())
             bio.seek(0)
             variants.append(self._pygame.mixer.Sound(file=bio))
-=======
-        """Create 3 subtle pitch-shifted stereo-ready Sound variants (+/- 1.2%) from mono WAV."""
-        with wave.open(wav_path, "rb") as wf:
-            frames = wf.readframes(wf.getnframes())
-        mono = np.frombuffer(frames, dtype=np.int16).astype(np.float32)
-
-        variants = []
-        for ratio in (0.988, 1.0, 1.012):
-            if ratio == 1.0:
-                arr = mono
-            else:
-                idx = np.arange(0, len(mono) - 1, ratio, dtype=np.float32)
-                i0 = idx.astype(np.int32)
-                frac = idx - i0
-                arr = mono[i0] * (1.0 - frac) + mono[i0 + 1] * frac
-            pcm = np.clip(arr, -32767, 32767).astype(np.int16)
-            stereo = np.column_stack([pcm, pcm]).copy(order="C")
-            variants.append(self._pygame.sndarray.make_sound(stereo))
->>>>>>> a0898d220bd6a628337ad839f92cd20bf09ad8af
         return variants
 
     def _load_switch(self, switch_id: str) -> Optional[dict[str, list]]:
@@ -175,10 +139,6 @@ class AudioEngine:
                     except Exception:
                         pack[key] = [self._pygame.mixer.Sound(wav_path)]
             if pack:
-<<<<<<< HEAD
-=======
-                # Cap cache at 12 switch packs (~18 MB max)
->>>>>>> a0898d220bd6a628337ad839f92cd20bf09ad8af
                 if len(self._switch_cache) >= 12:
                     oldest = next(iter(self._switch_cache))
                     del self._switch_cache[oldest]
@@ -225,11 +185,7 @@ class AudioEngine:
             ch = self._pygame.mixer.find_channel(True)
             if ch is not None:
                 ch.play(snd)
-<<<<<<< HEAD
                 ch.set_volume(left_g, right_g)
-=======
-                ch.set_volume(left_g, right_g)  # Applied AFTER play() so SDL_mixer never resets pan
->>>>>>> a0898d220bd6a628337ad839f92cd20bf09ad8af
             if hook_ts is not None:
                 dispatch_ms = (time.perf_counter() - hook_ts) * 1000.0
                 buffer_ms = (self.BUFFER_SAMPLES / self.SAMPLE_RATE) * 1000.0

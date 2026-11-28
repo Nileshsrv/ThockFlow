@@ -58,11 +58,7 @@ class ThockFlowBackend:
         self.hook = GlobalKeyboardHook(self._on_key_event, logger=logger)
         self.fg_watcher = ForegroundWatcher(self._on_foreground_change)
         self.hotkey = GlobalHotkeyManager(self._toggle_master_sound, logger=logger)
-<<<<<<< HEAD
         self.widget = TaskbarWpmWidget(on_user_close=self._on_pill_user_close)
-=======
-        self.widget = TaskbarWpmWidget(self.ui_dir)
->>>>>>> a0898d220bd6a628337ad839f92cd20bf09ad8af
         self.main_window = None
         self.tray_icon = None
 
@@ -133,24 +129,18 @@ class ThockFlowBackend:
             hook_ts=ev.timestamp,
         )
 
-<<<<<<< HEAD
     def _on_pill_user_close(self) -> None:
         with self._state_lock:
             self.config["wpm_widget_enabled"] = False
             self.config = save_config(self.config, valid_switches=self.valid_switch_ids)
 
-=======
->>>>>>> a0898d220bd6a628337ad839f92cd20bf09ad8af
     def _toggle_master_sound(self) -> None:
         with self._state_lock:
             self.config["enabled"] = not self.config.get("enabled", True)
             self.config = save_config(self.config, valid_switches=self.valid_switch_ids)
 
     def start_background_services(self) -> None:
-<<<<<<< HEAD
         self.widget.start(self.config.get("wpm_widget_enabled", True))
-=======
->>>>>>> a0898d220bd6a628337ad839f92cd20bf09ad8af
         self.hook.start()
         self.fg_watcher.start()
         self.hotkey.start(self.config.get("global_hotkey", "Ctrl+Alt+T"))
@@ -194,10 +184,7 @@ class ThockFlowBackend:
         self._running = False
         self.hotkey.stop()
         self.fg_watcher.stop()
-<<<<<<< HEAD
         self.widget.stop()
-=======
->>>>>>> a0898d220bd6a628337ad839f92cd20bf09ad8af
         self.hook.stop()
         self.audio.shutdown()
         if self.tray_icon:
@@ -247,10 +234,7 @@ class JsApi:
             "matched_rule_id": rule_id,
             "muted": muted,
             "enabled": enabled,
-<<<<<<< HEAD
             "wpm_widget_enabled": self.app.config.get("wpm_widget_enabled", True),
-=======
->>>>>>> a0898d220bd6a628337ad839f92cd20bf09ad8af
             "last_key": last_key,
             "diagnostics": self.app.audio.get_diagnostics(),
         }
@@ -325,13 +309,10 @@ class JsApi:
         self.app.audio.reinit_mixer()
         return self.app.audio.get_diagnostics()
 
-<<<<<<< HEAD
     def hide_wpm_widget(self) -> bool:
         self.set_config({"wpm_widget_enabled": False})
         return True
 
-=======
->>>>>>> a0898d220bd6a628337ad839f92cd20bf09ad8af
 
 def start_tray_icon(app: ThockFlowBackend) -> None:
     try:
@@ -367,7 +348,6 @@ def start_tray_icon(app: ThockFlowBackend) -> None:
         set_start_with_windows(new_val)
 
     def on_quit(_icon, _item):
-<<<<<<< HEAD
         def _exit_bg():
             app.shutdown()
             try:
@@ -382,11 +362,6 @@ def start_tray_icon(app: ThockFlowBackend) -> None:
                 pass
             os._exit(0)
         threading.Thread(target=_exit_bg, daemon=True).start()
-=======
-        app.shutdown()
-        if app.main_window:
-            app.main_window.destroy()
->>>>>>> a0898d220bd6a628337ad839f92cd20bf09ad8af
 
     menu = pystray.Menu(
         pystray.MenuItem("Open ThockFlow", on_show, default=True),
@@ -396,11 +371,7 @@ def start_tray_icon(app: ThockFlowBackend) -> None:
         pystray.Menu.SEPARATOR,
         pystray.MenuItem("Quit", on_quit),
     )
-<<<<<<< HEAD
     app.tray_icon = pystray.Icon("ThockFlow", img, "ThockFlow", menu)
-=======
-    app.tray_icon = pystray.Icon("ThockFlow", img, "ThockFlow — Mechanical Keyboard", menu)
->>>>>>> a0898d220bd6a628337ad839f92cd20bf09ad8af
     threading.Thread(target=app.tray_icon.run, name="TrayIcon", daemon=True).start()
 
 
@@ -463,20 +434,8 @@ def main() -> None:
 
     backend.main_window.events.closing += on_closing
 
-<<<<<<< HEAD
     def on_loaded():
         apply_dwm_glass("ThockFlow")
-=======
-    backend.widget.create(
-        webview,
-        initial_visible=backend.config.get("wpm_widget_enabled", True),
-        custom_pos=backend.config.get("wpm_widget_pos"),
-    )
-
-    def on_loaded():
-        apply_dwm_glass("ThockFlow")
-        backend.widget.on_shown()
->>>>>>> a0898d220bd6a628337ad839f92cd20bf09ad8af
         backend.start_background_services()
         start_tray_icon(backend)
 

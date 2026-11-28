@@ -7,15 +7,9 @@
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html, body {
-<<<<<<< HEAD
       width: 100%;
       height: 100%;
       background: #0e1016;
-=======
-      width: 220px;
-      height: 60px;
-      background: transparent;
->>>>>>> a0898d220bd6a628337ad839f92cd20bf09ad8af
       overflow: hidden;
       font-family: "Segoe UI Variable", "Segoe UI", sans-serif;
       user-select: none;
@@ -23,7 +17,6 @@
     .pill {
       width: 100%;
       height: 100%;
-<<<<<<< HEAD
       padding: 8px 12px;
       background:
         radial-gradient(circle at 12% 20%, color-mix(in srgb, var(--pill-accent, #8b5cf6) 28%, transparent), transparent 65%),
@@ -33,24 +26,10 @@
       align-items: center;
       justify-content: space-between;
       gap: 8px;
-=======
-      padding: 8px 13px;
-      border-radius: 14px;
-      background:
-        radial-gradient(circle at 12% 20%, color-mix(in srgb, var(--pill-accent, #8b5cf6) 26%, transparent), transparent 65%),
-        rgba(14, 16, 22, 0.88);
-      backdrop-filter: blur(24px);
-      border: 1px solid rgba(255, 255, 255, 0.14);
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.10);
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
->>>>>>> a0898d220bd6a628337ad839f92cd20bf09ad8af
       color: #f8fafc;
       transition: opacity 0.3s ease;
     }
     .pill.faded { opacity: 0.28; }
-<<<<<<< HEAD
     .left { display: flex; align-items: baseline; gap: 4px; flex-shrink: 0; }
     .wpm { font-size: 21px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1; }
     .unit { font-size: 9.5px; font-weight: 600; letter-spacing: 0.06em; color: rgba(226, 232, 240, 0.62); }
@@ -73,16 +52,6 @@
       display: grid; place-items: center;
     }
     .close-btn:hover { background: rgba(239, 68, 68, 0.35); color: #fff; }
-=======
-    .left { display: flex; align-items: baseline; gap: 5px; }
-    .wpm { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1; }
-    .unit { font-size: 10px; font-weight: 600; letter-spacing: 0.06em; color: rgba(226, 232, 240, 0.62); }
-    .right { text-align: right; min-width: 0; max-width: 112px; }
-    .switch-name { font-size: 11px; font-weight: 600; color: #e2e8f0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .status { font-size: 10px; color: rgba(203, 213, 225, 0.62); display: flex; align-items: center; justify-content: flex-end; gap: 4px; margin-top: 2px; }
-    .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--pill-accent, #8b5cf6); }
-    .dot.muted { background: #ef4444; }
->>>>>>> a0898d220bd6a628337ad839f92cd20bf09ad8af
   </style>
 </head>
 <body>
@@ -98,7 +67,6 @@
         <span id="cpm">0 CPM</span>
       </div>
     </div>
-<<<<<<< HEAD
     <button class="close-btn" id="btn-close" title="Hide WPM Pill" aria-label="Hide WPM Pill">&times;</button>
   </div>
 
@@ -108,11 +76,6 @@
         window.pywebview.api.hide_wpm_widget();
       }
     });
-=======
-  </div>
-
-  <script>
->>>>>>> a0898d220bd6a628337ad839f92cd20bf09ad8af
     window.updateWpmWidget = function (data) {
       document.getElementById("wpm").textContent = data.wpm ?? 0;
       document.getElementById("cpm").textContent = `${data.cpm ?? 0} CPM`;
