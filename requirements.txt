@@ -2,7 +2,3 @@ pywebview>=5.3.2
 pygame-ce>=2.5.3
 pystray>=0.19.5
 Pillow>=10.4.0
-<<<<<<< HEAD
-=======
-numpy>=2.1.0
->>>>>>> a0898d220bd6a628337ad839f92cd20bf09ad8af
