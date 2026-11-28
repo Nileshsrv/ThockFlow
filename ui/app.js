@@ -373,9 +373,13 @@ function startStatusPolling() {
     if (!st) return;
 
     document.getElementById("header-wpm").textContent = st.wpm ?? 0;
+<<<<<<< HEAD
     if (document.hidden) return;
     document.getElementById("toggle-master").checked = !!st.enabled;
     document.getElementById("toggle-wpm-widget").checked = !!st.wpm_widget_enabled;
+=======
+    document.getElementById("toggle-master").checked = !!st.enabled;
+>>>>>>> a0898d220bd6a628337ad839f92cd20bf09ad8af
     document.getElementById("master-status-label").textContent = st.enabled ? "Active" : "Muted";
 
     const appLabel = st.matched_rule

@@ -1,6 +1,12 @@
 -r requirements.txt
+<<<<<<< HEAD
 numpy>=2.1.0
 scipy>=1.14.0
 pytest>=8.3.0
 mypy>=1.13.0
+=======
+pytest>=8.3.0
+mypy>=1.13.0
+scipy>=1.14.0
+>>>>>>> a0898d220bd6a628337ad839f92cd20bf09ad8af
 pyinstaller>=6.11.1

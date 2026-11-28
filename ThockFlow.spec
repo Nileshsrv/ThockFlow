@@ -17,7 +17,11 @@ a = Analysis(
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
+<<<<<<< HEAD
     excludes=["tkinter", "matplotlib", "scipy", "numpy"],
+=======
+    excludes=["tkinter", "matplotlib", "scipy"],
+>>>>>>> a0898d220bd6a628337ad839f92cd20bf09ad8af
     win_no_prefer_redirects=False,
     win_private_assemblies=False,
     cipher=block_cipher,
