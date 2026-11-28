@@ -1,0 +1,434 @@
+[
+  {
+    "id": "boba_u4_silent",
+    "index": 1,
+    "name": "Gazzew Boba U4 Silent",
+    "category": "Thock",
+    "brightness": 4,
+    "color": "#a78bfa",
+    "description": "Dampened tactile thock engineered for quiet late-night typing"
+  },
+  {
+    "id": "topre_45g",
+    "index": 2,
+    "name": "Topre 45g",
+    "category": "Thock",
+    "brightness": 6,
+    "color": "#6366f1",
+    "description": "Electro-capacitive rubber dome with deep, muted thock"
+  },
+  {
+    "id": "niz_plum_35g",
+    "index": 3,
+    "name": "Niz Plum 35g",
+    "category": "Thock",
+    "brightness": 8,
+    "color": "#818cf8",
+    "description": "Featherweight electro-capacitive thock with gentle raindrop feel"
+  },
+  {
+    "id": "oil_king",
+    "index": 4,
+    "name": "Gateron Oil King",
+    "category": "Thock",
+    "brightness": 10,
+    "color": "#64748b",
+    "description": "Factory-lubed nylon linear with dark, dense bottom-out"
+  },
+  {
+    "id": "boba_u4t",
+    "index": 5,
+    "name": "Gazzew Boba U4T",
+    "category": "Thock",
+    "brightness": 12,
+    "color": "#8b5cf6",
+    "description": "Long-pole tactile with signature deep, full-bodied thock"
+  },
+  {
+    "id": "black_ink_v2",
+    "index": 6,
+    "name": "Gateron Black Ink V2",
+    "category": "Thock",
+    "brightness": 14,
+    "color": "#475569",
+    "description": "Smoky housing linear with warm, rounded bassy acoustics"
+  },
+  {
+    "id": "box_black_ink",
+    "index": 7,
+    "name": "Kailh Box Black Ink",
+    "category": "Thock",
+    "brightness": 15,
+    "color": "#818cf8",
+    "description": "Box-stem linear with tight, low-resonance thock"
+  },
+  {
+    "id": "ws_morandi",
+    "index": 8,
+    "name": "WS Morandi",
+    "category": "Thock",
+    "brightness": 16,
+    "color": "#38bdf8",
+    "description": "POM housing linear with smooth, low-pitched poppy thock"
+  },
+  {
+    "id": "hippo_linear",
+    "index": 9,
+    "name": "Hippo Linear (UHMWPE)",
+    "category": "Thock",
+    "brightness": 17,
+    "color": "#c084fc",
+    "description": "Soft, low-friction housing with velvety low-end profile"
+  },
+  {
+    "id": "mx_black_filmed",
+    "index": 10,
+    "name": "Cherry MX Black (Filmed)",
+    "category": "Thock",
+    "brightness": 18,
+    "color": "#6366f1",
+    "description": "Classic heavy linear, filmed and lubed for deep focus"
+  },
+  {
+    "id": "durock_pom_piano",
+    "index": 11,
+    "name": "Durock POM Piano",
+    "category": "Thock",
+    "brightness": 20,
+    "color": "#3b82f6",
+    "description": "Full POM housing with rich, resonant mid-low thock"
+  },
+  {
+    "id": "akko_cream_black",
+    "index": 12,
+    "name": "Akko V3 Cream Black Pro",
+    "category": "Thock",
+    "brightness": 22,
+    "color": "#60a5fa",
+    "description": "Dustproof stem linear with warm, cushioned thock"
+  },
+  {
+    "id": "keygeek_y3",
+    "index": 13,
+    "name": "Keygeek Y3",
+    "category": "Creamy",
+    "brightness": 26,
+    "color": "#fb923c",
+    "description": "Deep creamy linear bridging thock and marble"
+  },
+  {
+    "id": "milky_yellow_pro",
+    "index": 14,
+    "name": "Gateron Milky Yellow Pro",
+    "category": "Creamy",
+    "brightness": 28,
+    "color": "#facc15",
+    "description": "Milky top housing delivering classic creamy, warm acoustics"
+  },
+  {
+    "id": "vertex_v1",
+    "index": 15,
+    "name": "Vertex V1",
+    "category": "Creamy",
+    "brightness": 30,
+    "color": "#2dd4bf",
+    "description": "Pre-lubed nylon linear with lush, syrupy mid-range"
+  },
+  {
+    "id": "lavender_linear",
+    "index": 16,
+    "name": "JWK Lavender Linear",
+    "category": "Creamy",
+    "brightness": 31,
+    "color": "#a855f7",
+    "description": "Full nylon housing with muted, velvety creamy tone"
+  },
+  {
+    "id": "ktt_kang_white",
+    "index": 17,
+    "name": "KTT Kang White V3",
+    "category": "Creamy",
+    "brightness": 32,
+    "color": "#38bdf8",
+    "description": "Clean, light creamy linear with subtle marbly pop"
+  },
+  {
+    "id": "akko_cream_yellow",
+    "index": 18,
+    "name": "Akko Cream Yellow V3",
+    "category": "Creamy",
+    "brightness": 34,
+    "color": "#fbbf24",
+    "description": "Balanced creamy linear with smooth upstroke"
+  },
+  {
+    "id": "alpaca_v2",
+    "index": 19,
+    "name": "Alpaca V2 (Lubed)",
+    "category": "Creamy",
+    "brightness": 35,
+    "color": "#f43f5e",
+    "description": "JWK linear with smooth, refined creamy balance"
+  },
+  {
+    "id": "graywood_v4",
+    "index": 20,
+    "name": "Leobog Graywood V4",
+    "category": "Creamy",
+    "brightness": 36,
+    "color": "#94a3b8",
+    "description": "Long-pole POM stem producing crisp, mahjong-tile marble"
+  },
+  {
+    "id": "ws_onion",
+    "index": 21,
+    "name": "Wuque Studio Onion",
+    "category": "Creamy",
+    "brightness": 38,
+    "color": "#e879f9",
+    "description": "Pebbly, expressive creamy linear with lively return"
+  },
+  {
+    "id": "tangerine_67g",
+    "index": 22,
+    "name": "C3 Tangerine 67g",
+    "category": "Creamy",
+    "brightness": 40,
+    "color": "#f97316",
+    "description": "UHMWPE linear with slick, bright-creamy snap"
+  },
+  {
+    "id": "hmx_xinhai",
+    "index": 23,
+    "name": "HMX Xinhai",
+    "category": "Creamy",
+    "brightness": 42,
+    "color": "#f472b6",
+    "description": "Tight-tolerance PA12 linear with clean, focused marble"
+  },
+  {
+    "id": "baby_kangaroo",
+    "index": 24,
+    "name": "Gateron Baby Kangaroo",
+    "category": "Creamy",
+    "brightness": 44,
+    "color": "#f59e0b",
+    "description": "Snappy early-bump tactile with bright, creamy bottom-out"
+  },
+  {
+    "id": "outemu_silent_lemon",
+    "index": 25,
+    "name": "Outemu Silent Lemon",
+    "category": "Tactile",
+    "brightness": 48,
+    "color": "#bef264",
+    "description": "Soft-damped tactile whisper for quiet focus"
+  },
+  {
+    "id": "mx_brown",
+    "index": 26,
+    "name": "Cherry MX Brown (Broken-In)",
+    "category": "Tactile",
+    "brightness": 52,
+    "color": "#a16207",
+    "description": "Light, classic office tactile with gentle sandy feedback"
+  },
+  {
+    "id": "durock_t1",
+    "index": 27,
+    "name": "Durock T1 Sunflower",
+    "category": "Tactile",
+    "brightness": 54,
+    "color": "#eab308",
+    "description": "POM-blend tactile with rounded, controlled mid-bump"
+  },
+  {
+    "id": "gateron_quinn",
+    "index": 28,
+    "name": "Gateron Quinn",
+    "category": "Tactile",
+    "brightness": 55,
+    "color": "#6366f1",
+    "description": "Nylon tactile with rich, creamy-tactile cadence"
+  },
+  {
+    "id": "zealios_v2",
+    "index": 29,
+    "name": "Zealios V2 67g",
+    "category": "Tactile",
+    "brightness": 56,
+    "color": "#8b5cf6",
+    "description": "Sharp, immediate tactile bump with crisp PC housing"
+  },
+  {
+    "id": "holy_panda",
+    "index": 30,
+    "name": "Invyr Holy Panda",
+    "category": "Tactile",
+    "brightness": 58,
+    "color": "#fb7185",
+    "description": "Iconic rounded tactile bump with resonant, woody pop"
+  },
+  {
+    "id": "bbn_tactile",
+    "index": 31,
+    "name": "BBN Tactile",
+    "category": "Tactile",
+    "brightness": 59,
+    "color": "#ec4899",
+    "description": "Balanced medium tactile with clean, focused snap"
+  },
+  {
+    "id": "glorious_panda",
+    "index": 32,
+    "name": "Glorious Panda",
+    "category": "Tactile",
+    "brightness": 60,
+    "color": "#f59e0b",
+    "description": "Punchy, resonant tactile with pronounced mid-range snap"
+  },
+  {
+    "id": "akko_lavender_purple",
+    "index": 33,
+    "name": "Akko Lavender Purple",
+    "category": "Tactile",
+    "brightness": 62,
+    "color": "#c084fc",
+    "description": "Lightweight, poppy tactile with lively clacky return"
+  },
+  {
+    "id": "kailh_polia",
+    "index": 34,
+    "name": "Kailh Polia",
+    "category": "Tactile",
+    "brightness": 64,
+    "color": "#38bdf8",
+    "description": "Clean, crisp tactile with bright polycarbonate resonance"
+  },
+  {
+    "id": "moyu_hades",
+    "index": 35,
+    "name": "Moyu Studio Hades",
+    "category": "Tactile",
+    "brightness": 66,
+    "color": "#ef4444",
+    "description": "Aggressive, snappy tactile with sharp bottom-out"
+  },
+  {
+    "id": "dark_jade",
+    "index": 36,
+    "name": "Everglide Dark Jade",
+    "category": "Tactile",
+    "brightness": 68,
+    "color": "#10b981",
+    "description": "Long-pole tactile with sharp, unmistakable clack"
+  },
+  {
+    "id": "silk_emerald",
+    "index": 37,
+    "name": "NK Silk Emerald",
+    "category": "Clack",
+    "brightness": 72,
+    "color": "#34d399",
+    "description": "Crisp, lively linear with clean treble presence"
+  },
+  {
+    "id": "mx_red_stock",
+    "index": 38,
+    "name": "Cherry MX Red (Stock)",
+    "category": "Clack",
+    "brightness": 74,
+    "color": "#ef4444",
+    "description": "Classic unlubed linear with bright, airy clack"
+  },
+  {
+    "id": "north_pole",
+    "index": 39,
+    "name": "Gateron North Pole",
+    "category": "Clack",
+    "brightness": 76,
+    "color": "#bae6fd",
+    "description": "Crystal polycarbonate housing with bright, glassy clack"
+  },
+  {
+    "id": "mx_silver",
+    "index": 40,
+    "name": "Cherry MX Speed Silver",
+    "category": "Clack",
+    "brightness": 78,
+    "color": "#cbd5e1",
+    "description": "Fast, light linear with snappy high-mid clack"
+  },
+  {
+    "id": "nk_cream",
+    "index": 41,
+    "name": "NovelKeys Cream (Unlubed)",
+    "category": "Clack",
+    "brightness": 80,
+    "color": "#fef08a",
+    "description": "Full POM linear with signature dry, woody clack"
+  },
+  {
+    "id": "hmx_sonja",
+    "index": 42,
+    "name": "HMX Sonja",
+    "category": "Clack",
+    "brightness": 82,
+    "color": "#f43f5e",
+    "description": "Ultra-clean, high-pitched modern clack with zero rattle"
+  },
+  {
+    "id": "box_white",
+    "index": 43,
+    "name": "Kailh Box White",
+    "category": "Clicky",
+    "brightness": 86,
+    "color": "#e2e8f0",
+    "description": "Light, crisp click-bar with airy, precision feedback"
+  },
+  {
+    "id": "mx_blue",
+    "index": 44,
+    "name": "Cherry MX Blue",
+    "category": "Clicky",
+    "brightness": 89,
+    "color": "#3b82f6",
+    "description": "Classic click-jacket mechanical snap with bright treble"
+  },
+  {
+    "id": "box_jade",
+    "index": 45,
+    "name": "Kailh Box Jade",
+    "category": "Clicky",
+    "brightness": 92,
+    "color": "#10b981",
+    "description": "Thick click-bar with crisp, snappy double-click"
+  },
+  {
+    "id": "box_navy",
+    "index": 46,
+    "name": "Kailh Box Navy",
+    "category": "Clicky",
+    "brightness": 95,
+    "color": "#2563eb",
+    "description": "Heavyweight click-bar delivering thunderous mechanical snap"
+  },
+  {
+    "id": "model_m",
+    "index": 47,
+    "name": "IBM Model M Buckling Spring",
+    "category": "Clicky",
+    "brightness": 98,
+    "color": "#94a3b8",
+    "description": "Iconic metallic spring ping and authoritative vintage clack"
+  },
+  {
+    "id": "alps_blue",
+    "index": 48,
+    "name": "Alps SKCM Blue",
+    "category": "Clicky",
+    "brightness": 100,
+    "color": "#0ea5e9",
+    "description": "Legendary tactile-click leaf with bright, musical clack"
+  }
+]
