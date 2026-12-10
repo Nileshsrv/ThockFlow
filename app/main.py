@@ -25,6 +25,7 @@ from win32_utils import (
     get_default_audio_device_id,
     is_rect_visible_on_any_monitor,
     is_session_locked,
+    is_start_with_windows_enabled,
     set_start_with_windows,
 )
 from wpm_tracker import WpmTracker
@@ -52,6 +53,14 @@ class ThockFlowBackend:
 
         self.config = load_config(valid_switches=self.valid_switch_ids)
         self._state_lock = threading.Lock()
+
+        # The installer's "start automatically" option writes the Run key directly; make the
+        # in-app toggle show the real state instead of a stale config value.
+        actual_autostart = is_start_with_windows_enabled()
+        if actual_autostart is not None and actual_autostart != bool(self.config.get("start_with_windows")):
+            self.config = save_config(
+                {**self.config, "start_with_windows": actual_autostart}, valid_switches=self.valid_switch_ids
+            )
 
         self.audio = AudioEngine(self.assets_dir, logger=logger)
         self.audio.preload_switch(self.config["active_switch"])

@@ -210,6 +210,22 @@ def set_start_with_windows(enabled: bool) -> bool:
         return False
 
 
+def is_start_with_windows_enabled() -> Optional[bool]:
+    """Read the real autostart state (the installer may set it). None if it can't be read."""
+    if sys.platform != "win32":
+        return None
+    import winreg
+
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Run") as key:
+            winreg.QueryValueEx(key, "ThockFlow")
+            return True
+    except FileNotFoundError:
+        return False
+    except OSError:
+        return None
+
+
 def check_webview2_runtime() -> bool:
     """Verify Microsoft Edge WebView2 Runtime is installed on Windows."""
     if sys.platform != "win32":
