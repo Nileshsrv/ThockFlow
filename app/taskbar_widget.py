@@ -101,6 +101,49 @@ def get_taskbar_dock_rect_px(width_dip: int = 248, height_dip: int = 56, margin:
     return (max(0, x_px), max(0, y_px), w_px, h_px, scale)
 
 
+def rect_mostly_on_a_monitor(x: int, y: int, w: int, h: int) -> bool:
+    """True if at least half of the rect lies on one connected monitor (taskbar area included).
+
+    Uses the full monitor rect (not the work area) so the pill may sit on top of the taskbar.
+    """
+    if sys.platform != "win32":
+        return True
+    if w <= 0 or h <= 0:
+        return False
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        class MONITORINFO(ctypes.Structure):
+            _fields_ = [
+                ("cbSize", wintypes.DWORD),
+                ("rcMonitor", wintypes.RECT),
+                ("rcWork", wintypes.RECT),
+                ("dwFlags", wintypes.DWORD),
+            ]
+
+        user32 = ctypes.windll.user32
+        user32.MonitorFromRect.argtypes = [ctypes.POINTER(wintypes.RECT), wintypes.DWORD]
+        user32.MonitorFromRect.restype = wintypes.HANDLE
+        user32.GetMonitorInfoW.argtypes = [wintypes.HANDLE, ctypes.POINTER(MONITORINFO)]
+        user32.GetMonitorInfoW.restype = wintypes.BOOL
+
+        rect = wintypes.RECT(x, y, x + w, y + h)
+        hmon = user32.MonitorFromRect(ctypes.byref(rect), 0)  # MONITOR_DEFAULTTONULL
+        if not hmon:
+            return False
+        mi = MONITORINFO()
+        mi.cbSize = ctypes.sizeof(MONITORINFO)
+        if not user32.GetMonitorInfoW(hmon, ctypes.byref(mi)):
+            return False
+        m = mi.rcMonitor
+        ix = min(x + w, m.right) - max(x, m.left)
+        iy = min(y + h, m.bottom) - max(y, m.top)
+        return ix > 0 and iy > 0 and (ix * iy) * 2 >= (w * h)
+    except Exception:
+        return True
+
+
 def _hex_to_rgb(hex_color: str) -> tuple[int, int, int]:
     s = (hex_color or "#8b5cf6").lstrip("#")
     if len(s) != 6:
@@ -212,9 +255,23 @@ class TaskbarWpmWidget:
     WM_USER_UPDATE = 0x0401
     WM_USER_VISIBILITY = 0x0402
     WM_USER_REDOCK = 0x0403
+    WM_USER_RESETPOS = 0x0404
 
-    def __init__(self, on_user_close: Optional[Callable[[], None]] = None):
+    def __init__(
+        self,
+        on_user_close: Optional[Callable[[], None]] = None,
+        on_user_move: Optional[Callable[[Optional[tuple[int, int]]], None]] = None,
+        initial_pos: Optional[dict] = None,
+    ):
         self.on_user_close = on_user_close
+        # Called with (x, y) physical px after the user drags the pill, or None after a reset to the dock
+        self.on_user_move = on_user_move
+        self._custom_pos: Optional[tuple[int, int]] = None
+        if isinstance(initial_pos, dict) and "x" in initial_pos and "y" in initial_pos:
+            try:
+                self._custom_pos = (int(initial_pos["x"]), int(initial_pos["y"]))
+            except (TypeError, ValueError):
+                self._custom_pos = None
         self.visible = False
         self._thread: Optional[threading.Thread] = None
         self._thread_id: Optional[int] = None
@@ -253,6 +310,14 @@ class TaskbarWpmWidget:
         if sys.platform == "win32" and self._hwnd and self.visible:
             import ctypes
             ctypes.windll.user32.PostMessageW(self._hwnd, self.WM_USER_REDOCK, 0, 0)
+
+    def reset_position(self) -> None:
+        """Forget the user-dragged position and snap back next to the taskbar."""
+        if sys.platform == "win32" and self._hwnd:
+            import ctypes
+            ctypes.windll.user32.PostMessageW(self._hwnd, self.WM_USER_RESETPOS, 0, 0)
+        else:
+            self._custom_pos = None
 
     def push_update(self, wpm: int, cpm: int, switch_name: str, muted: bool, accent: str, idle_sec: float, idle_fade_sec: int) -> None:
         if not self.visible:
@@ -357,9 +422,34 @@ class TaskbarWpmWidget:
         gdi32.DeleteObject.argtypes = [wintypes.HGDIOBJ]
         gdi32.DeleteObject.restype = wintypes.BOOL
 
-        x_px, y_px, w_px, h_px, scale = get_taskbar_dock_rect_px()
+        user32.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
+        user32.GetWindowRect.restype = wintypes.BOOL
 
-        def _paint(hwnd: int) -> None:
+        def _target_rect() -> tuple[int, int, int, int, float]:
+            """Dock rect next to the taskbar, or the user's dragged spot if it is still on a monitor."""
+            dx, dy, dw, dh, ds = get_taskbar_dock_rect_px()
+            if self._custom_pos is not None:
+                cx, cy = self._custom_pos
+                if rect_mostly_on_a_monitor(cx, cy, dw, dh):
+                    return (cx, cy, dw, dh, ds)
+                # Monitor unplugged / resolution changed: fall back to the dock and forget the spot
+                self._custom_pos = None
+                _notify_move(None)
+            return (dx, dy, dw, dh, ds)
+
+        def _notify_move(pos: Optional[tuple[int, int]]) -> None:
+            if self.on_user_move:
+                threading.Thread(target=self.on_user_move, args=(pos,), daemon=True).start()
+
+        x_px, y_px, w_px, h_px, scale = _target_rect()
+
+        def _paint(hwnd: int, move: bool = False) -> None:
+            """Repaint the pill. Only moves the window when `move` is set.
+
+            Content repaints (every WPM change) must pass a NULL destination point so
+            UpdateLayeredWindow keeps the window where it is. Passing the dock point on
+            every repaint is what snapped a dragged pill back as soon as you typed.
+            """
             nonlocal x_px, y_px, w_px, h_px, scale
             with self._state_lock:
                 st = dict(self._latest)
@@ -386,36 +476,54 @@ class TaskbarWpmWidget:
                 sz = wintypes.SIZE(w_px, h_px)
                 pt_src = wintypes.POINT(0, 0)
                 blend = BLENDFUNCTION(0, 0, 255, 1)
-                user32.UpdateLayeredWindow(hwnd, hdc_screen, ctypes.byref(pt_dst), ctypes.byref(sz), hdc_mem, ctypes.byref(pt_src), 0, ctypes.byref(blend), 2)
+                user32.UpdateLayeredWindow(
+                    hwnd, hdc_screen, ctypes.byref(pt_dst) if move else None, ctypes.byref(sz),
+                    hdc_mem, ctypes.byref(pt_src), 0, ctypes.byref(blend), 2,
+                )
                 gdi32.SelectObject(hdc_mem, old)
                 gdi32.DeleteObject(hbmp)
             gdi32.DeleteDC(hdc_mem)
             user32.ReleaseDC(None, hdc_screen)
 
         WM_LBUTTONDOWN = 0x0201
+        WM_RBUTTONUP = 0x0205
         WM_NCLBUTTONDOWN = 0x00A1
         HTCAPTION = 2
         SW_HIDE = 0
         SW_SHOWNOACTIVATE = 4
 
+        def _snap_to_dock(hwnd) -> None:
+            nonlocal x_px, y_px, w_px, h_px, scale
+            had_custom = self._custom_pos is not None
+            self._custom_pos = None
+            x_px, y_px, w_px, h_px, scale = get_taskbar_dock_rect_px()
+            _paint(hwnd, move=True)
+            if had_custom:
+                _notify_move(None)
+
         def wnd_proc(hwnd, msg, wparam, lparam):
             nonlocal x_px, y_px, w_px, h_px, scale
             if msg == self.WM_USER_UPDATE:
-                _paint(hwnd)
+                _paint(hwnd)  # content only: never moves the window
                 return 0
             if msg == self.WM_USER_VISIBILITY:
                 if wparam:
-                    x_px, y_px, w_px, h_px, scale = get_taskbar_dock_rect_px()
-                    _paint(hwnd)
+                    x_px, y_px, w_px, h_px, scale = _target_rect()
+                    _paint(hwnd, move=True)
                     user32.ShowWindow(hwnd, SW_SHOWNOACTIVATE)
                 else:
                     user32.ShowWindow(hwnd, SW_HIDE)
                 return 0
             if msg == self.WM_USER_REDOCK:
-                nx, ny, nw, nh, ns = get_taskbar_dock_rect_px()
+                # Taskbar moved, DPI changed, or monitor layout changed
+                nx, ny, nw, nh, ns = _target_rect()
                 if (nx, ny, nw, nh) != (x_px, y_px, w_px, h_px):
                     x_px, y_px, w_px, h_px, scale = nx, ny, nw, nh, ns
-                    _paint(hwnd)
+                    _paint(hwnd, move=True)
+                return 0
+            if msg == self.WM_USER_RESETPOS or msg == WM_RBUTTONUP:
+                # Right-click the pill (or tray menu) to snap it back next to the taskbar
+                _snap_to_dock(hwnd)
                 return 0
             if msg == WM_LBUTTONDOWN:
                 click_x = lparam & 0xFFFF
@@ -426,7 +534,13 @@ class TaskbarWpmWidget:
                         threading.Thread(target=self.on_user_close, daemon=True).start()
                     return 0
                 user32.ReleaseCapture()
+                # Runs the system move loop and returns when the mouse is released
                 user32.SendMessageW(hwnd, WM_NCLBUTTONDOWN, HTCAPTION, 0)
+                rc = wintypes.RECT()
+                if user32.GetWindowRect(hwnd, ctypes.byref(rc)) and (rc.left, rc.top) != (x_px, y_px):
+                    x_px, y_px = rc.left, rc.top
+                    self._custom_pos = (x_px, y_px)
+                    _notify_move(self._custom_pos)
                 return 0
             return user32.DefWindowProcW(hwnd, msg, wparam, lparam)
 
@@ -458,7 +572,7 @@ class TaskbarWpmWidget:
         )
 
         if self._hwnd:
-            _paint(self._hwnd)
+            _paint(self._hwnd, move=True)
             if self.visible:
                 user32.ShowWindow(self._hwnd, SW_SHOWNOACTIVATE)
 

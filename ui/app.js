@@ -263,6 +263,9 @@ function wireEvents() {
       btn.classList.add("active");
       btn.setAttribute("aria-selected", "true");
       document.getElementById(`tab-${btn.dataset.tab}`).classList.add("active");
+      if (btn.dataset.tab === "stats" && hasBackend()) {
+        refreshStats(true).catch((err) => console.error("stats refresh failed", err));
+      }
       if (btn.dataset.tab === "apps" && hasBackend()) {
         const apps = await apiCall("get_running_apps");
         if (apps) {
@@ -389,6 +392,27 @@ function wireEvents() {
     await apiCall("save_app_rules", state.config.app_rules);
   });
 
+  // Two-step confirm (no native dialog): first click arms, second click within 4s erases
+  const resetBtn = document.getElementById("btn-reset-stats");
+  let resetArmedTimer = null;
+  resetBtn.addEventListener("click", async () => {
+    if (!resetArmedTimer) {
+      resetBtn.textContent = "Click again to erase";
+      resetArmedTimer = setTimeout(() => {
+        resetArmedTimer = null;
+        resetBtn.textContent = "Reset Stats";
+      }, 4000);
+      return;
+    }
+    clearTimeout(resetArmedTimer);
+    resetArmedTimer = null;
+    resetBtn.textContent = "Reset Stats";
+    lastWeekKey = "";
+    renderStats(await apiCall("reset_typing_stats"));
+  });
+
+  document.getElementById("btn-reset-pill-pos").addEventListener("click", () => apiCall("reset_wpm_pill_position"));
+
   document.getElementById("btn-audition").addEventListener("click", () => apiCall("preview_switch", state.config.active_switch));
   document.getElementById("btn-retry-audio").addEventListener("click", async () => updateAudioBanner(await apiCall("retry_audio_init")));
 
@@ -399,6 +423,142 @@ function wireEvents() {
     state.config.onboarding_done = true;
     await apiCall("set_config", { onboarding_done: true });
   });
+}
+
+// ---------- Typing Stats tab ----------
+const STATS_REFRESH_MS = 1000;
+let lastStatsFetch = 0;
+let lastWeekKey = "";
+let statsFetchInFlight = false;
+
+const fmtInt = (n) => Number(n || 0).toLocaleString();
+const fmtWpm = (v) => (v === null || v === undefined || v <= 0 ? "—" : String(v));
+
+function fmtDuration(sec) {
+  const s = Math.max(0, Math.floor(sec || 0));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const r = s % 60;
+  if (h > 0) return `${h}h ${String(m).padStart(2, "0")}m`;
+  if (m > 0) return `${m}m ${String(r).padStart(2, "0")}s`;
+  return `${r}s`;
+}
+
+function dayLabel(iso, isToday) {
+  if (isToday) return "Today";
+  const [y, mo, d] = iso.split("-").map(Number);
+  return new Date(y, mo - 1, d).toLocaleDateString(undefined, { weekday: "short" });
+}
+
+function dayLong(iso) {
+  const [y, mo, d] = iso.split("-").map(Number);
+  return new Date(y, mo - 1, d).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
+}
+
+function setText(id, text) {
+  const el = document.getElementById(id);
+  if (el && el.textContent !== text) el.textContent = text;
+}
+
+function renderStatBlock(prefix, b) {
+  setText(`st-${prefix}-avg`, fmtWpm(b.avg_wpm));
+  setText(`st-${prefix}-peak`, fmtWpm(b.peak_wpm));
+  setText(`st-${prefix}-keys`, fmtInt(b.keys));
+  setText(`st-${prefix}-chars`, `${fmtInt(b.chars)} characters`);
+  setText(`st-${prefix}-time`, fmtDuration(b.active_sec));
+}
+
+function renderWeekChart(days) {
+  // Rebuild bars only when the data changes, so hover/focus isn't interrupted every second
+  const key = JSON.stringify(days.map((d) => [d.date, d.avg_wpm, d.peak_wpm, d.keys]));
+  if (key === lastWeekKey) return;
+  lastWeekKey = key;
+
+  const chart = document.getElementById("week-chart");
+  const labels = document.getElementById("week-labels");
+  const table = document.getElementById("week-table");
+  const maxAvg = Math.max(1, ...days.map((d) => d.avg_wpm || 0));
+  // Direct-label only today's bar and the best day (selective labels, not a number on every bar)
+  const best = days.reduce((a, d) => ((d.avg_wpm || 0) > (a ? a.avg_wpm || 0 : 0) ? d : a), null);
+
+  chart.innerHTML = days
+    .map((d, i) => {
+      const has = (d.avg_wpm || 0) > 0;
+      const pct = has ? Math.max(3, (d.avg_wpm / maxAvg) * 100) : 0;
+      const showVal = has && (d.is_today || d === best);
+      const aria = has
+        ? `${dayLong(d.date)}: average ${d.avg_wpm} WPM, peak ${d.peak_wpm || "—"} WPM, ${fmtInt(d.keys)} keys`
+        : `${dayLong(d.date)}: no typing recorded`;
+      return `<div class="week-col" tabindex="0" data-i="${i}" aria-label="${aria}">
+        <div class="week-bar ${has ? "" : "empty"}" style="height:${pct.toFixed(1)}%">${showVal ? `<span class="week-val">${d.avg_wpm}</span>` : ""}</div>
+      </div>`;
+    })
+    .join("");
+
+  labels.innerHTML = days
+    .map((d) => `<span class="${d.is_today ? "today" : ""}">${dayLabel(d.date, d.is_today)}</span>`)
+    .join("");
+
+  table.innerHTML =
+    "<tr><th>Day</th><th>Average WPM</th><th>Peak WPM</th><th>Keys</th></tr>" +
+    days
+      .map((d) => `<tr><td>${dayLong(d.date)}</td><td>${fmtWpm(d.avg_wpm)}</td><td>${fmtWpm(d.peak_wpm)}</td><td>${fmtInt(d.keys)}</td></tr>`)
+      .join("");
+
+  const tip = document.getElementById("week-tooltip");
+  const card = chart.closest(".stats-card");
+  const showTip = (col) => {
+    const d = days[Number(col.dataset.i)];
+    if (!d) return;
+    tip.innerHTML = (d.avg_wpm || 0) > 0
+      ? `<strong>${dayLong(d.date)}</strong><br>Average ${d.avg_wpm} WPM · Peak ${d.peak_wpm || "—"} WPM<br>${fmtInt(d.keys)} keys · ${fmtDuration(d.active_sec)} typing`
+      : `<strong>${dayLong(d.date)}</strong><br>${d.keys > 0 ? `${fmtInt(d.keys)} keys · not enough typing for an average` : "No typing recorded"}`;
+    const c = card.getBoundingClientRect();
+    const r = col.getBoundingClientRect();
+    tip.classList.remove("hidden");
+    // Keep the tooltip inside the card horizontally
+    const half = tip.offsetWidth / 2;
+    const x = Math.min(c.width - half - 6, Math.max(half + 6, r.left - c.left + r.width / 2));
+    tip.style.left = `${x}px`;
+    // Sit just above the bar (or the baseline for empty days)
+    const bar = col.querySelector(".week-bar").getBoundingClientRect();
+    tip.style.top = `${Math.max(tip.offsetHeight + 4, bar.top - c.top - 6)}px`;
+  };
+  const hideTip = () => tip.classList.add("hidden");
+  chart.querySelectorAll(".week-col").forEach((col) => {
+    col.addEventListener("mouseenter", () => showTip(col));
+    col.addEventListener("focus", () => showTip(col));
+    col.addEventListener("mouseleave", hideTip);
+    col.addEventListener("blur", hideTip);
+  });
+}
+
+function renderStats(snap) {
+  if (!snap) return;
+  renderStatBlock("session", snap.session);
+  renderStatBlock("today", snap.today);
+  if (snap.session.started_at) {
+    const t = new Date(snap.session.started_at * 1000);
+    setText("stats-session-sub", `Since ${t.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}`);
+  }
+  const at = snap.all_time || {};
+  const since = at.since ? ` since ${dayLong(at.since)}` : "";
+  setText("stats-alltime", `All time${since}: ${fmtInt(at.keys)} keys · best ${fmtWpm(at.peak_wpm)} WPM`);
+  renderWeekChart(snap.days || []);
+}
+
+const statsTabActive = () => document.getElementById("tab-stats").classList.contains("active");
+
+async function refreshStats(force = false) {
+  if (statsFetchInFlight) return;
+  if (!force && Date.now() - lastStatsFetch < STATS_REFRESH_MS) return;
+  statsFetchInFlight = true;
+  try {
+    renderStats(await apiCall("get_typing_stats"));
+    lastStatsFetch = Date.now();
+  } finally {
+    statsFetchInFlight = false;
+  }
 }
 
 let lastKeyTs = 0;
@@ -472,6 +632,8 @@ async function pollStatusOnce() {
         r.classList.toggle("matching", r.dataset.ruleId === state.matchedRuleId);
       });
     }
+
+    if (statsTabActive()) await refreshStats();
 
     if (st.last_key && st.last_key.ts !== lastKeyTs) {
       lastKeyTs = st.last_key.ts;

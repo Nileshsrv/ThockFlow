@@ -134,6 +134,118 @@ class TestWpmTracker(unittest.TestCase):
         self.assertFalse(st_idle["active"])
 
 
+class _FakeClock:
+    def __init__(self, wall: float, mono: float = 1000.0):
+        self.wall = wall
+        self.mono = mono
+
+    def advance(self, sec: float) -> None:
+        self.wall += sec
+        self.mono += sec
+
+
+class TestTypingStats(unittest.TestCase):
+    def _make(self, tmp, clock):
+        from typing_stats import TypingStats
+        return TypingStats(path=os.path.join(tmp, "stats.json"), wall_clock=lambda: clock.wall, mono_clock=lambda: clock.mono)
+
+    def _type(self, stats, clock, n, gap):
+        for _ in range(n):
+            stats.record_key(count_for_wpm=True)
+            clock.advance(gap)
+
+    def test_average_wpm_over_active_time_excludes_pauses(self):
+        import datetime
+        noon = datetime.datetime(2026, 12, 10, 12, 0, 0).timestamp()
+        with tempfile.TemporaryDirectory() as tmp:
+            clock = _FakeClock(noon)
+            st = self._make(tmp, clock)
+            # 60 WPM = 5 chars/sec -> 0.2s gaps. Two bursts separated by a long coffee break.
+            self._type(st, clock, 101, 0.2)
+            clock.advance(300)  # 5 min pause must not drag the average down
+            self._type(st, clock, 101, 0.2)
+            st.record_key(count_for_wpm=False)  # Shift: a key, but not a character
+            snap = st.snapshot()
+            self.assertEqual(snap["session"]["avg_wpm"], 60)
+            self.assertEqual(snap["today"]["avg_wpm"], 60)
+            self.assertEqual(snap["session"]["keys"], 203)
+            self.assertEqual(snap["session"]["chars"], 202)
+            self.assertAlmostEqual(snap["session"]["active_sec"], 40.0, places=0)
+
+    def test_average_hidden_until_enough_typing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            clock = _FakeClock(1_765_000_000.0)
+            st = self._make(tmp, clock)
+            self._type(st, clock, 10, 0.1)  # ~1s of typing: too little for a fair average
+            self.assertIsNone(st.snapshot()["session"]["avg_wpm"])
+
+    def test_peak_requires_enough_chars_and_only_increases(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            clock = _FakeClock(1_765_000_000.0)
+            st = self._make(tmp, clock)
+            st.sample_wpm(240, window_chars=4)    # tiny burst: ignored
+            st.sample_wpm(85, window_chars=40)
+            st.sample_wpm(70, window_chars=40)    # lower: peak stays
+            snap = st.snapshot()
+            self.assertEqual(snap["session"]["peak_wpm"], 85)
+            self.assertEqual(snap["today"]["peak_wpm"], 85)
+            self.assertEqual(snap["all_time"]["peak_wpm"], 85)
+
+    def test_daily_rollover_week_view_and_persistence(self):
+        import datetime
+        day1 = datetime.datetime(2026, 12, 9, 23, 59, 0).timestamp()
+        with tempfile.TemporaryDirectory() as tmp:
+            clock = _FakeClock(day1)
+            st = self._make(tmp, clock)
+            self._type(st, clock, 5, 0.2)
+            clock.advance(120)  # past midnight
+            self._type(st, clock, 7, 0.2)
+            st.sample_wpm(90, window_chars=20)
+            st.flush()
+
+            snap = st.snapshot()
+            week = snap["days"]
+            self.assertEqual(len(week), 7)
+            self.assertTrue(week[-1]["is_today"])
+            self.assertEqual(week[-1]["date"], "2026-12-10")
+            self.assertEqual(week[-1]["keys"], 7)
+            self.assertEqual(week[-2]["keys"], 5)
+            self.assertEqual(week[-2]["peak_wpm"], 0)
+
+            # A new app run (new session) reloads daily + all-time, with a fresh session
+            st2 = self._make(tmp, clock)
+            snap2 = st2.snapshot()
+            self.assertEqual(snap2["today"]["keys"], 7)
+            self.assertEqual(snap2["all_time"]["keys"], 12)
+            self.assertEqual(snap2["all_time"]["peak_wpm"], 90)
+            self.assertEqual(snap2["session"]["keys"], 0)
+
+            # Saved file holds counts only
+            with open(os.path.join(tmp, "stats.json"), encoding="utf-8") as f:
+                saved = json.load(f)
+            self.assertEqual(set(saved["days"]["2026-12-10"].keys()), {"keys", "chars", "timed_chars", "active_sec", "peak_wpm"})
+
+    def test_reset_and_corrupt_file_recovery(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "stats.json")
+            with open(path, "w", encoding="utf-8") as f:
+                f.write("{not json")
+            clock = _FakeClock(1_765_000_000.0)
+            st = self._make(tmp, clock)  # must not raise
+            self.assertTrue(any(n.startswith("stats.json.corrupt.") for n in os.listdir(tmp)))
+            self._type(st, clock, 3, 0.2)
+            st.reset()
+            snap = st.snapshot()
+            self.assertEqual((snap["session"]["keys"], snap["today"]["keys"], snap["all_time"]["keys"]), (0, 0, 0))
+
+    def test_wpm_tracker_reports_window_chars(self):
+        wpm = WpmTracker(window_sec=5.0)
+        for i in range(20):
+            wpm.record_keystroke(now=100.0 + i * 0.1)
+        self.assertEqual(wpm.get_stats(now=102.0)["window_chars"], 20)
+        self.assertEqual(wpm.get_stats(now=200.0)["window_chars"], 0)
+
+
 class TestCatalogIntegrity(unittest.TestCase):
     def test_48_switches_and_assets(self):
         with open(os.path.join(ASSETS_DIR, "switches_catalog.json"), "r", encoding="utf-8") as f:

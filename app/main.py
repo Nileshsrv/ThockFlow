@@ -14,6 +14,7 @@ from keyboard_hook import GlobalKeyboardHook, KeyEvent
 from logging_setup import setup_logging
 from spatial_map import get_key_info, is_typing_key_for_wpm, should_ignore_key
 from taskbar_widget import TaskbarWpmWidget
+from typing_stats import TypingStats
 from win32_utils import (
     GlobalHotkeyManager,
     acquire_single_instance_mutex,
@@ -56,10 +57,15 @@ class ThockFlowBackend:
         self.audio.preload_switch(self.config["active_switch"])
 
         self.wpm = WpmTracker()
+        self.stats = TypingStats(logger=logger)
         self.hook = GlobalKeyboardHook(self._on_key_event, logger=logger)
         self.fg_watcher = ForegroundWatcher(self._on_foreground_change)
         self.hotkey = GlobalHotkeyManager(self._toggle_master_sound, logger=logger)
-        self.widget = TaskbarWpmWidget(on_user_close=self._on_pill_user_close)
+        self.widget = TaskbarWpmWidget(
+            on_user_close=self._on_pill_user_close,
+            on_user_move=self._on_pill_user_move,
+            initial_pos=self.config.get("wpm_widget_pos"),
+        )
         self.main_window = None
         self.tray_icon = None
 
@@ -101,6 +107,9 @@ class ThockFlowBackend:
         if ev.is_down:
             count_wpm = is_typing_key_for_wpm(ev.vk_code)
             self.wpm.record_keystroke(count_for_wpm=count_wpm)
+            # Counts only (never which key). Skip while the screen is locked (password entry).
+            if not self._session_locked:
+                self.stats.record_key(count_for_wpm=count_wpm)
             label, pan, _ = get_key_info(ev.vk_code, ev.scan_code, ev.is_extended)
             with self._state_lock:
                 self._last_key_event = {"label": label, "pan": pan, "ts": ev.timestamp}
@@ -133,6 +142,12 @@ class ThockFlowBackend:
     def _on_pill_user_close(self) -> None:
         with self._state_lock:
             self.config["wpm_widget_enabled"] = False
+            self.config = save_config(self.config, valid_switches=self.valid_switch_ids)
+
+    def _on_pill_user_move(self, pos: Optional[tuple[int, int]]) -> None:
+        """Persist where the user dragged the WPM pill (None = docked next to the taskbar)."""
+        with self._state_lock:
+            self.config["wpm_widget_pos"] = {"x": int(pos[0]), "y": int(pos[1])} if pos else None
             self.config = save_config(self.config, valid_switches=self.valid_switch_ids)
 
     def _toggle_master_sound(self) -> None:
@@ -180,9 +195,20 @@ class ThockFlowBackend:
 
             self.widget.push_update(stats["wpm"], stats["cpm"], sw_name, muted, accent, stats["idle_sec"], idle_fade)
 
+            try:
+                self.stats.sample_wpm(stats["wpm"], stats.get("window_chars", 0))
+                if tick % 120 == 0:  # persist typing stats every ~30s (and on quit)
+                    self.stats.flush()
+            except Exception:
+                self.logger.exception("Typing stats update failed")
+
     def shutdown(self) -> None:
         self._quitting = True
         self._running = False
+        try:
+            self.stats.flush()
+        except Exception:
+            self.logger.exception("Failed to flush typing stats on shutdown")
         self.hotkey.stop()
         self.fg_watcher.stop()
         self.widget.stop()
@@ -321,6 +347,17 @@ class JsApi:
         self.set_config({"wpm_widget_enabled": False})
         return True
 
+    def get_typing_stats(self) -> dict:
+        return self._app.stats.snapshot(days=7)
+
+    def reset_typing_stats(self) -> dict:
+        self._app.stats.reset()
+        return self._app.stats.snapshot(days=7)
+
+    def reset_wpm_pill_position(self) -> bool:
+        self._app.widget.reset_position()
+        return True
+
 
 def start_tray_icon(app: ThockFlowBackend) -> None:
     try:
@@ -375,6 +412,7 @@ def start_tray_icon(app: ThockFlowBackend) -> None:
         pystray.MenuItem("Open ThockFlow", on_show, default=True),
         pystray.MenuItem("Sound On / Off", on_toggle_sound, checked=lambda _i: app.config.get("enabled", True)),
         pystray.MenuItem("WPM Pill On / Off", on_toggle_wpm, checked=lambda _i: app.config.get("wpm_widget_enabled", True)),
+        pystray.MenuItem("Reset WPM Pill Position", lambda _icon, _item: app.widget.reset_position()),
         pystray.MenuItem("Start with Windows", on_toggle_autostart, checked=lambda _i: app.config.get("start_with_windows", False)),
         pystray.Menu.SEPARATOR,
         pystray.MenuItem("Quit", on_quit),

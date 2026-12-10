@@ -42,6 +42,7 @@ class WpmTracker:
                     "active": False,
                     "idle_sec": round(ts - self._last_active_ts, 2) if self._last_active_ts else 999.0,
                     "total_keys": self._total_keys,
+                    "window_chars": 0,
                 }
 
             elapsed = max(1.4, min(self.window_sec, ts - self._timestamps[0] + 0.30))
@@ -59,4 +60,5 @@ class WpmTracker:
                 "active": since_last < 2.2,
                 "idle_sec": round(since_last, 2),
                 "total_keys": self._total_keys,
+                "window_chars": count,  # characters in the rolling window (used to gate peak WPM)
             }

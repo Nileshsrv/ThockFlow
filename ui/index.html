@@ -75,6 +75,7 @@
       </button>
       <button class="nav-tab" data-tab="spatial" role="tab" aria-selected="false">Spatial &amp; Settings</button>
       <button class="nav-tab" data-tab="apps" role="tab" aria-selected="false">Per-App Rules</button>
+      <button class="nav-tab" data-tab="stats" role="tab" aria-selected="false">Typing Stats</button>
     </nav>
 
     <!-- Main Grid -->
@@ -194,6 +195,14 @@
 
             <div class="setting-row">
               <div>
+                <div class="setting-title">WPM Pill Position</div>
+                <div class="muted">Drag the pill anywhere; it remembers the spot. Right-click it to snap back.</div>
+              </div>
+              <button class="btn-glass btn-sm" id="btn-reset-pill-pos">Snap to Taskbar</button>
+            </div>
+
+            <div class="setting-row">
+              <div>
                 <div class="setting-title">Global Mute Hotkey</div>
                 <div class="muted" id="hotkey-status-note">Press shortcut anywhere to toggle sound</div>
               </div>
@@ -237,6 +246,55 @@
               <select id="new-rule-switch" aria-label="Assigned switch"></select>
               <button class="btn-primary" id="btn-add-rule">Add Rule</button>
             </div>
+          </div>
+        </div>
+
+        <!-- TAB 4: Typing Stats -->
+        <div class="tab-view" id="tab-stats" role="tabpanel">
+          <div class="stats-pair">
+          <div class="glass-card stats-card">
+            <div class="card-head">
+              <div>
+                <h2>This Session</h2>
+                <p class="muted" id="stats-session-sub">Since ThockFlow started</p>
+              </div>
+            </div>
+            <div class="stat-tiles">
+              <div class="stat-tile"><div class="stat-label">Average WPM</div><div class="stat-value" id="st-session-avg">—</div><div class="stat-sub">over typing time</div></div>
+              <div class="stat-tile"><div class="stat-label">Peak WPM</div><div class="stat-value" id="st-session-peak">—</div><div class="stat-sub">best 5-second burst</div></div>
+              <div class="stat-tile"><div class="stat-label">Keys Pressed</div><div class="stat-value" id="st-session-keys">0</div><div class="stat-sub" id="st-session-chars">0 characters</div></div>
+              <div class="stat-tile"><div class="stat-label">Typing Time</div><div class="stat-value" id="st-session-time">0s</div><div class="stat-sub">pauses over 2s excluded</div></div>
+            </div>
+          </div>
+
+          <div class="glass-card stats-card">
+            <div class="card-head">
+              <div>
+                <h2>Today</h2>
+                <p class="muted" id="stats-today-sub">Resets at midnight</p>
+              </div>
+            </div>
+            <div class="stat-tiles">
+              <div class="stat-tile"><div class="stat-label">Average WPM</div><div class="stat-value" id="st-today-avg">—</div><div class="stat-sub">over typing time</div></div>
+              <div class="stat-tile"><div class="stat-label">Peak WPM</div><div class="stat-value" id="st-today-peak">—</div><div class="stat-sub">best 5-second burst</div></div>
+              <div class="stat-tile"><div class="stat-label">Keys Pressed</div><div class="stat-value" id="st-today-keys">0</div><div class="stat-sub" id="st-today-chars">0 characters</div></div>
+              <div class="stat-tile"><div class="stat-label">Typing Time</div><div class="stat-value" id="st-today-time">0s</div><div class="stat-sub">pauses over 2s excluded</div></div>
+            </div>
+          </div>
+          </div>
+
+          <div class="glass-card stats-card">
+            <div class="card-head">
+              <div>
+                <h2>Average WPM per day, last 7 days</h2>
+                <p class="muted" id="stats-alltime">All time: 0 keys</p>
+              </div>
+              <button class="btn-glass btn-sm" id="btn-reset-stats" title="Erase all saved typing stats">Reset Stats</button>
+            </div>
+            <div class="week-chart" id="week-chart"></div>
+            <div class="week-labels" id="week-labels" aria-hidden="true"></div>
+            <div class="chart-tooltip hidden" id="week-tooltip" role="tooltip"></div>
+            <table class="sr-only" id="week-table" aria-label="Average and peak WPM per day, last 7 days"></table>
           </div>
         </div>
       </section>
@@ -338,7 +396,7 @@
       </div>
       <div class="about-body">
         <div class="privacy-box">
-          <strong>Privacy Guarantee:</strong> ThockFlow never records, logs, stores, or transmits what you type. Keystrokes are processed strictly in memory for audio playback and rolling WPM counts. Zero network requests are ever made.
+          <strong>Privacy Guarantee:</strong> ThockFlow never records, logs, stores, or transmits what you type. Keystrokes are processed in memory for audio playback and WPM. Typing Stats saves only totals (number of keys, typing time, WPM) on this PC, never which keys you pressed, and you can erase them anytime. Zero network requests are ever made.
         </div>
         <p class="muted">
           <strong>Open-Source Components:</strong> Python 3.11 (PSF), pywebview (BSD-3-Clause), Microsoft Edge WebView2, pygame / SDL2_mixer (LGPL/zlib), pystray (LGPLv3), Pillow (HPND), NumPy (BSD-3-Clause), SciPy (BSD-3-Clause).
