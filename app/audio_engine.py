@@ -33,6 +33,7 @@ class AudioEngine:
         self._pygame = None
 
         self._switch_cache: dict[str, dict[str, list]] = {}
+        self._last_used: dict[str, float] = {}
         self._ambient_cache: dict[str, object] = {}
         self._ambient_channel = None
         self._current_ambient = "none"
@@ -44,6 +45,9 @@ class AudioEngine:
 
     def _init_mixer(self) -> bool:
         with self._lock:
+            # Stop play_key() from touching the mixer while it is being torn down/rebuilt
+            # (otherwise a keystroke mid-reinit raises and triggers another reinit storm)
+            self._mixer_ready = False
             try:
                 import pygame
                 if pygame.mixer.get_init():
@@ -57,6 +61,7 @@ class AudioEngine:
                 self._mixer_ready = True
                 self.init_error = None
                 self._switch_cache.clear()
+                self._last_used.clear()
                 self._ambient_cache.clear()
                 return True
             except Exception as exc:
@@ -79,6 +84,9 @@ class AudioEngine:
     def preload_switch(self, switch_id: str) -> None:
         self._load_switch(switch_id)
 
+    def is_loaded(self, switch_id: str) -> bool:
+        return switch_id in self._switch_cache
+
     def _build_variants(self, wav_path: str) -> list:
         """Create 3 subtle pitch-shifted stereo Sound variants (+/- 1.2%) using stdlib only."""
         with wave.open(wav_path, "rb") as wf:
@@ -93,9 +101,10 @@ class AudioEngine:
         for ratio in (0.988, 1.0, 1.012):
             stereo = array.array("h")
             if ratio == 1.0:
-                for s in mono:
-                    stereo.append(s)
-                    stereo.append(s)
+                # Interleave L/R via C-level slice assignment (byte-identical to a per-sample loop)
+                stereo = array.array("h", bytes(4 * n))
+                stereo[0::2] = mono
+                stereo[1::2] = mono
             else:
                 pos = 0.0
                 limit = n - 1
@@ -124,8 +133,15 @@ class AudioEngine:
     def _load_switch(self, switch_id: str) -> Optional[dict[str, list]]:
         if not self._mixer_ready or not switch_id or switch_id == "__SILENCE__":
             return None
+        # Lock-free fast path for the hot keystroke path (dict reads are atomic under the GIL)
+        cached = self._switch_cache.get(switch_id)
+        if cached is not None:
+            # LRU recency stamp (single atomic dict store) so the switch being typed on is never evicted
+            self._last_used[switch_id] = time.monotonic()
+            return cached
         with self._lock:
             if switch_id in self._switch_cache:
+                self._last_used[switch_id] = time.monotonic()
                 return self._switch_cache[switch_id]
             sdir = os.path.join(self.assets_dir, "switches", switch_id)
             if not os.path.isdir(sdir):
@@ -140,9 +156,11 @@ class AudioEngine:
                         pack[key] = [self._pygame.mixer.Sound(wav_path)]
             if pack:
                 if len(self._switch_cache) >= 12:
-                    oldest = next(iter(self._switch_cache))
+                    oldest = min(self._switch_cache, key=lambda k: self._last_used.get(k, 0.0))
                     del self._switch_cache[oldest]
+                    self._last_used.pop(oldest, None)
                 self._switch_cache[switch_id] = pack
+                self._last_used[switch_id] = time.monotonic()
             return pack or None
 
     def play_key(

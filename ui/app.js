@@ -34,11 +34,43 @@ const state = {
   matchedRuleId: null,
 };
 
-const hasBackend = () => Boolean(window.pywebview && window.pywebview.api);
+// The bridge object can exist before its methods are attached; require a real method.
+const hasBackend = () =>
+  Boolean(window.pywebview && window.pywebview.api && typeof window.pywebview.api.get_initial_state === "function");
 
 async function apiCall(method, ...args) {
-  if (!hasBackend()) return null;
+  if (!hasBackend() || typeof window.pywebview.api[method] !== "function") return null;
   return window.pywebview.api[method](...args);
+}
+
+// Coalescing sender for high-frequency controls (sliders). Each pywebview call runs on its own
+// Python thread and the backend writes config to disk, so firing one call per `input` event
+// floods the bridge and could even persist values out of order. This keeps at most one call
+// in flight per key and always sends the latest value, so the final value always wins.
+function createCoalescedConfigSender(key) {
+  let latest;
+  let dirty = false;
+  let inFlight = false;
+  return (value) => {
+    latest = value;
+    dirty = true;
+    if (inFlight) return;
+    inFlight = true;
+    (async () => {
+      try {
+        while (dirty) {
+          dirty = false;
+          try {
+            await apiCall("set_config", { [key]: latest });
+          } catch (err) {
+            console.error(`set_config(${key}) failed`, err);
+          }
+        }
+      } finally {
+        inFlight = false;
+      }
+    })();
+  };
 }
 
 function updateAmbientTint() {
@@ -300,18 +332,20 @@ function wireEvents() {
     await apiCall("set_config", { global_hotkey: e.target.value });
   });
 
-  document.getElementById("slider-master-vol").addEventListener("input", async (e) => {
+  const sendMasterVol = createCoalescedConfigSender("master_volume");
+  document.getElementById("slider-master-vol").addEventListener("input", (e) => {
     const val = Number(e.target.value) / 100;
     document.getElementById("val-master-vol").textContent = `${e.target.value}%`;
     state.config.master_volume = val;
-    await apiCall("set_config", { master_volume: val });
+    sendMasterVol(val);
   });
 
-  document.getElementById("slider-spatial-width").addEventListener("input", async (e) => {
+  const sendSpatialWidth = createCoalescedConfigSender("spatial_width");
+  document.getElementById("slider-spatial-width").addEventListener("input", (e) => {
     const val = Number(e.target.value) / 100;
     document.getElementById("val-spatial-width").textContent = `${e.target.value}%`;
     state.config.spatial_width = val;
-    await apiCall("set_config", { spatial_width: val });
+    sendSpatialWidth(val);
   });
 
   document.querySelectorAll(".amb-pill").forEach((btn) => {
@@ -322,11 +356,12 @@ function wireEvents() {
     });
   });
 
-  document.getElementById("slider-amb-vol").addEventListener("input", async (e) => {
+  const sendAmbVol = createCoalescedConfigSender("ambient_volume");
+  document.getElementById("slider-amb-vol").addEventListener("input", (e) => {
     const val = Number(e.target.value) / 100;
     document.getElementById("val-amb-vol").textContent = `${e.target.value}%`;
     state.config.ambient_volume = val;
-    await apiCall("set_config", { ambient_volume: val });
+    sendAmbVol(val);
   });
 
   document.getElementById("toggle-per-app").addEventListener("change", async (e) => {
@@ -367,13 +402,48 @@ function wireEvents() {
 }
 
 let lastKeyTs = 0;
+let miniKeyMap = null;
+function getMiniKeys(label) {
+  // Built once: the mini keyboard is static markup, no need to re-query it on every keystroke
+  if (!miniKeyMap) {
+    miniKeyMap = new Map();
+    document.querySelectorAll("#mini-keyboard span").forEach((el) => {
+      const k = el.textContent;
+      if (!miniKeyMap.has(k)) miniKeyMap.set(k, []);
+      miniKeyMap.get(k).push(el);
+    });
+  }
+  return miniKeyMap.get(label) || [];
+}
+
+const POLL_MS = 200;
+const POLL_HIDDEN_MS = 1000;
+let pollingStarted = false;
 function startStatusPolling() {
-  setInterval(async () => {
+  if (pollingStarted) return;
+  pollingStarted = true;
+  // Self-scheduling loop instead of setInterval: the next poll is only queued after the
+  // previous one finishes, so slow backend moments (startup, audio reinit) can't pile up
+  // dozens of overlapping bridge calls. While the window is hidden in the tray, nothing is
+  // visible, so poll rarely instead of 5x/second forever.
+  const tick = async () => {
+    try {
+      if (!document.hidden) await pollStatusOnce();
+    } catch (err) {
+      console.error("status poll failed", err);
+    } finally {
+      setTimeout(tick, document.hidden ? POLL_HIDDEN_MS : POLL_MS);
+    }
+  };
+  tick();
+}
+
+async function pollStatusOnce() {
+  {
     const st = await apiCall("get_live_status");
     if (!st) return;
 
     document.getElementById("header-wpm").textContent = st.wpm ?? 0;
-    if (document.hidden) return;
     document.getElementById("toggle-master").checked = !!st.enabled;
     document.getElementById("toggle-wpm-widget").checked = !!st.wpm_widget_enabled;
     document.getElementById("master-status-label").textContent = st.enabled ? "Active" : "Muted";
@@ -407,20 +477,37 @@ function startStatusPolling() {
       lastKeyTs = st.last_key.ts;
       const panPct = ((st.last_key.pan * (state.config.spatial_width ?? 0.85) + 1) / 2) * 100;
       document.getElementById("pan-dot").style.left = `${Math.max(4, Math.min(96, panPct))}%`;
-      document.querySelectorAll("#mini-keyboard span").forEach((el) => {
-        if (el.textContent === st.last_key.label) {
-          el.classList.add("lit");
-          setTimeout(() => el.classList.remove("lit"), 130);
-        }
+      getMiniKeys(st.last_key.label).forEach((el) => {
+        el.classList.add("lit");
+        setTimeout(() => el.classList.remove("lit"), 130);
       });
     }
-  }, 200);
+  }
 }
 
+// init() can be triggered by both `pywebviewready` and the DOMContentLoaded fallback.
+// On a cold first launch the bridge is slow, so both used to fire and run init twice:
+// every listener was attached twice (one "Add rule" click added two rules, one delete removed
+// two) and two status-polling loops ran. These flags make each phase run exactly once.
+let eventsWired = false;
+let backendInitStarted = false;
+let previewInitStarted = false;
+
 async function init() {
-  wireEvents();
+  if (!eventsWired) {
+    eventsWired = true;
+    wireEvents();
+  }
   if (hasBackend()) {
-    const initData = await apiCall("get_initial_state");
+    if (backendInitStarted) return;
+    backendInitStarted = true;
+    let initData = null;
+    try {
+      initData = await apiCall("get_initial_state");
+    } catch (err) {
+      // Still render with defaults and keep polling rather than leaving a blank, dead window
+      console.error("get_initial_state failed", err);
+    }
     if (initData) {
       state.catalog = initData.catalog || [];
       state.config = { ...state.config, ...(initData.config || {}) };
@@ -433,13 +520,22 @@ async function init() {
       }
     }
     startStatusPolling();
+  } else if (window.pywebview) {
+    // Running inside the app but the bridge isn't ready yet: `pywebviewready` will call init again.
+    return;
   } else {
+    // Plain-browser preview (no pywebview at all)
+    if (previewInitStarted) return;
+    previewInitStarted = true;
+    let catalog = [];
     try {
       const resp = await fetch("../assets/switches_catalog.json");
-      state.catalog = await resp.json();
+      catalog = await resp.json();
     } catch {
-      state.catalog = [];
+      catalog = [];
     }
+    if (backendInitStarted) return; // real backend took over while we were fetching
+    state.catalog = catalog;
   }
   syncControlsFromConfig();
   renderSwitchGrid();
@@ -450,6 +546,6 @@ async function init() {
 window.addEventListener("pywebviewready", init);
 document.addEventListener("DOMContentLoaded", () => {
   setTimeout(() => {
-    if (!state.catalog.length) init();
+    if (!backendInitStarted) init();
   }, 120);
 });

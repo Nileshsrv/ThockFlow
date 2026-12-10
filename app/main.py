@@ -22,6 +22,7 @@ from win32_utils import (
     enable_per_monitor_dpi,
     focus_existing_window,
     get_default_audio_device_id,
+    is_rect_visible_on_any_monitor,
     is_session_locked,
     set_start_with_windows,
 )
@@ -198,31 +199,35 @@ class JsApi:
     """Minimal, validated API surface exposed to window.pywebview.api."""
 
     def __init__(self, app: ThockFlowBackend):
-        self.app = app
+        # Private (underscore) on purpose: pywebview recursively exposes every public
+        # attribute of js_api to JavaScript. A public backend reference made it walk the
+        # window, logger and .NET WinForms object graph on the UI thread at page load,
+        # which froze startup (Window.x/.y/.width/.height each block up to 15s).
+        self._app = app
 
     def get_initial_state(self) -> dict:
         return {
             "version": APP_VERSION,
-            "catalog": self.app.catalog,
-            "config": self.app.config,
+            "catalog": self._app.catalog,
+            "config": self._app.config,
             "status": self.get_live_status(),
-            "diagnostics": self.app.audio.get_diagnostics(),
-            "hotkey_ok": self.app.hotkey.registration_ok,
+            "diagnostics": self._app.audio.get_diagnostics(),
+            "hotkey_ok": self._app.hotkey.registration_ok,
         }
 
     def get_live_status(self) -> dict:
-        stats = self.app.wpm.get_stats()
-        with self.app._state_lock:
-            sw_id = self.app._resolved_switch
-            exe = self.app._active_exe
-            title = self.app._active_title
-            rule_lbl = self.app._matched_rule_label
-            rule_id = self.app._matched_rule_id
-            last_key = self.app._last_key_event
-            enabled = self.app.config.get("enabled", True)
-            locked = self.app._session_locked
+        stats = self._app.wpm.get_stats()
+        with self._app._state_lock:
+            sw_id = self._app._resolved_switch
+            exe = self._app._active_exe
+            title = self._app._active_title
+            rule_lbl = self._app._matched_rule_label
+            rule_id = self._app._matched_rule_id
+            last_key = self._app._last_key_event
+            enabled = self._app.config.get("enabled", True)
+            locked = self._app._session_locked
 
-        muted = (not enabled) or (sw_id == "__SILENCE__") or (self.app.config.get("mute_on_lock", True) and locked)
+        muted = (not enabled) or (sw_id == "__SILENCE__") or (self._app.config.get("mute_on_lock", True) and locked)
         return {
             "wpm": stats["wpm"],
             "cpm": stats["cpm"],
@@ -234,14 +239,14 @@ class JsApi:
             "matched_rule_id": rule_id,
             "muted": muted,
             "enabled": enabled,
-            "wpm_widget_enabled": self.app.config.get("wpm_widget_enabled", True),
+            "wpm_widget_enabled": self._app.config.get("wpm_widget_enabled", True),
             "last_key": last_key,
-            "diagnostics": self.app.audio.get_diagnostics(),
+            "diagnostics": self._app.audio.get_diagnostics(),
         }
 
     def set_config(self, patch: dict) -> dict:
         if not isinstance(patch, dict):
-            return self.app.config
+            return self._app.config
 
         allowed_keys = {
             "enabled", "active_switch", "master_volume", "spatial_enabled", "spatial_width",
@@ -251,63 +256,66 @@ class JsApi:
         }
         filtered = {k: v for k, v in patch.items() if k in allowed_keys}
 
-        with self.app._state_lock:
-            merged = {**self.app.config, **filtered}
-            clean = save_config(merged, valid_switches=self.app.valid_switch_ids)
-            self.app.config = clean
+        with self._app._state_lock:
+            merged = {**self._app.config, **filtered}
+            clean = save_config(merged, valid_switches=self._app.valid_switch_ids)
+            self._app.config = clean
             # Re-resolve foreground app rule immediately
             sw_id, rule_lbl, rule_id = resolve_switch_for_app(
-                self.app._active_exe,
-                self.app._active_title,
+                self._app._active_exe,
+                self._app._active_title,
                 clean.get("app_rules", []),
                 clean.get("active_switch", "boba_u4t"),
                 clean.get("per_app_enabled", True),
-                exe_path=self.app._active_path,
+                exe_path=self._app._active_path,
             )
-            self.app._resolved_switch = sw_id
-            self.app._matched_rule_label = rule_lbl
-            self.app._matched_rule_id = rule_id
+            self._app._resolved_switch = sw_id
+            self._app._matched_rule_label = rule_lbl
+            self._app._matched_rule_id = rule_id
 
         if "ambient_track" in filtered or "ambient_volume" in filtered:
-            self.app.audio.set_ambient(clean["ambient_track"], clean["ambient_volume"])
+            self._app.audio.set_ambient(clean["ambient_track"], clean["ambient_volume"])
         if "wpm_widget_enabled" in filtered:
-            self.app.widget.set_visible(bool(clean["wpm_widget_enabled"]))
+            self._app.widget.set_visible(bool(clean["wpm_widget_enabled"]))
         if "start_with_windows" in filtered:
             set_start_with_windows(bool(clean["start_with_windows"]))
         if "global_hotkey" in filtered:
-            self.app.hotkey.update_hotkey(clean["global_hotkey"])
+            self._app.hotkey.update_hotkey(clean["global_hotkey"])
 
         return clean
 
     def preview_switch(self, switch_id: str) -> bool:
-        if switch_id not in self.app.valid_switch_ids:
+        if switch_id not in self._app.valid_switch_ids:
             return False
-        vol = self.app.config.get("master_volume", 0.78)
-        self.app.audio.preload_switch(switch_id)
-        self.app.audio.play_key(switch_id, 0x46, 0x21, False, True, vol, True, 0.85, True)
+        vol = self._app.config.get("master_volume", 0.78)
+        self._app.audio.preload_switch(switch_id)
+        self._app.audio.play_key(switch_id, 0x46, 0x21, False, True, vol, True, 0.85, True)
         return True
 
     def preload_switch(self, switch_id: str) -> bool:
-        if switch_id in self.app.valid_switch_ids:
-            threading.Thread(target=self.app.audio.preload_switch, args=(switch_id,), daemon=True).start()
+        if switch_id in self._app.valid_switch_ids:
+            # Hovering across the grid fires this for every card; skip work already done
+            if self._app.audio.is_loaded(switch_id):
+                return True
+            threading.Thread(target=self._app.audio.preload_switch, args=(switch_id,), daemon=True).start()
             return True
         return False
 
     def save_app_rules(self, rules: list) -> list:
         if not isinstance(rules, list):
-            return self.app.config.get("app_rules", [])
-        with self.app._state_lock:
-            merged = {**self.app.config, "app_rules": rules}
-            clean = save_config(merged, valid_switches=self.app.valid_switch_ids)
-            self.app.config = clean
+            return self._app.config.get("app_rules", [])
+        with self._app._state_lock:
+            merged = {**self._app.config, "app_rules": rules}
+            clean = save_config(merged, valid_switches=self._app.valid_switch_ids)
+            self._app.config = clean
         return clean["app_rules"]
 
     def get_running_apps(self) -> list:
         return list_running_apps()
 
     def retry_audio_init(self) -> dict:
-        self.app.audio.reinit_mixer()
-        return self.app.audio.get_diagnostics()
+        self._app.audio.reinit_mixer()
+        return self._app.audio.get_diagnostics()
 
     def hide_wpm_widget(self) -> bool:
         self.set_config({"wpm_widget_enabled": False})
@@ -403,15 +411,22 @@ def main() -> None:
     api = JsApi(backend)
 
     bounds = backend.config.get("window_bounds") or {}
+    win_w = max(860, int(bounds.get("w", 1000)))
+    win_h = max(620, int(bounds.get("h", 700)))
+    win_x, win_y = bounds.get("x"), bounds.get("y")
+    # Never restore onto a monitor that is gone (or minimized -32000 coords): the window
+    # would open off-screen and look like the app never started.
+    if win_x is None or win_y is None or not is_rect_visible_on_any_monitor(int(win_x), int(win_y), win_w, win_h):
+        win_x, win_y = None, None
     main_url = os.path.join(backend.ui_dir, "index.html")
     backend.main_window = webview.create_window(
         "ThockFlow",
         url=main_url,
         js_api=api,
-        width=int(bounds.get("w", 1000)),
-        height=int(bounds.get("h", 700)),
-        x=bounds.get("x"),
-        y=bounds.get("y"),
+        width=win_w,
+        height=win_h,
+        x=win_x,
+        y=win_y,
         min_size=(860, 620),
         hidden=start_minimized,
         background_color="#0b0d13",
@@ -422,12 +437,17 @@ def main() -> None:
         if not backend._quitting:
             try:
                 w = backend.main_window
-                save_config(
-                    {**backend.config, "window_bounds": {"x": w.x, "y": w.y, "w": w.width, "h": w.height}},
-                    valid_switches=backend.valid_switch_ids,
-                )
+                x, y, ww, hh = w.x, w.y, w.width, w.height
+                # Skip minimized (-32000) or degenerate geometry so the next launch stays on-screen
+                if x > -10000 and y > -10000 and ww > 0 and hh > 0:
+                    with backend._state_lock:
+                        # Keep in-memory config in sync, otherwise the next save_config overwrites the bounds
+                        backend.config = save_config(
+                            {**backend.config, "window_bounds": {"x": x, "y": y, "w": ww, "h": hh}},
+                            valid_switches=backend.valid_switch_ids,
+                        )
             except Exception:
-                pass
+                backend.logger.exception("Failed to save window bounds")
             backend.main_window.hide()
             return False
         return True

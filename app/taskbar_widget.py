@@ -1,10 +1,24 @@
 """Native Win32 UpdateLayeredWindow WPM Pill — zero WebView2 overhead, true per-pixel alpha, zero GUI thread deadlock."""
 
+import functools
 import sys
 import threading
 from typing import Callable, Optional
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageChops, ImageDraw, ImageFont
+
+
+def premultiply_to_bgra(img: Image.Image) -> bytes:
+    """RGBA -> premultiplied BGRA bytes for UpdateLayeredWindow (AC_SRC_ALPHA).
+
+    ImageChops.multiply computes (c * a) // 255 in C, byte-identical to the previous
+    per-pixel Python loop (which also left a == 255 pixels unchanged, as c*255//255 == c).
+    """
+    r, g, b, a = img.split()
+    return Image.merge(
+        "RGBA",
+        (ImageChops.multiply(b, a), ImageChops.multiply(g, a), ImageChops.multiply(r, a), a),
+    ).tobytes()
 
 
 def get_taskbar_dock_rect_px(width_dip: int = 248, height_dip: int = 56, margin: int = 12) -> tuple[int, int, int, int, float]:
@@ -97,7 +111,9 @@ def _hex_to_rgb(hex_color: str) -> tuple[int, int, int]:
         return (139, 92, 246)
 
 
+@functools.lru_cache(maxsize=32)
 def _load_font(size_px: int, bold: bool = False):
+    """Cached: the pill repaints several times a second while typing; fonts were re-read from disk every paint."""
     candidates = (
         ["C:\\Windows\\Fonts\\seguisb.ttf", "C:\\Windows\\Fonts\\segoeuib.ttf", "C:\\Windows\\Fonts\\arialbd.ttf"]
         if bold
@@ -351,17 +367,7 @@ class TaskbarWpmWidget:
                 w_px, h_px, scale,
                 st["wpm"], st["cpm"], st["switch_name"], st["muted"], st["accent"], st["alpha"],
             )
-            # Premultiply RGBA -> BGRA for UpdateLayeredWindow AC_SRC_ALPHA
-            r, g, b, a = img.split()
-            bgra = Image.merge("RGBA", (b, g, r, a)).tobytes()
-            # Premultiply bytes in fast bytearray
-            buf = bytearray(bgra)
-            for i in range(0, len(buf), 4):
-                al = buf[i + 3]
-                if al < 255:
-                    buf[i] = (buf[i] * al) // 255
-                    buf[i + 1] = (buf[i + 1] * al) // 255
-                    buf[i + 2] = (buf[i + 2] * al) // 255
+            buf = premultiply_to_bgra(img)
 
             hdc_screen = user32.GetDC(None)
             hdc_mem = gdi32.CreateCompatibleDC(hdc_screen)
@@ -374,7 +380,7 @@ class TaskbarWpmWidget:
             bits = ctypes.c_void_p()
             hbmp = gdi32.CreateDIBSection(hdc_mem, ctypes.byref(bmi), 0, ctypes.byref(bits), None, 0)
             if hbmp and bits.value:
-                ctypes.memmove(bits.value, bytes(buf), len(buf))
+                ctypes.memmove(bits.value, buf, len(buf))
                 old = gdi32.SelectObject(hdc_mem, hbmp)
                 pt_dst = wintypes.POINT(x_px, y_px)
                 sz = wintypes.SIZE(w_px, h_px)

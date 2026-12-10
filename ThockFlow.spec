@@ -38,7 +38,7 @@ exe_onefile = EXE(
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
-    upx=True,
+    upx=False,  # UPX breaks .NET/WebView2 DLLs (startup crashes, AV false positives) and slows launch
     upx_exclude=[],
     runtime_tmpdir=None,
     console=False,
@@ -57,7 +57,7 @@ exe_onedir = EXE(
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
-    upx=True,
+    upx=False,  # UPX breaks .NET/WebView2 DLLs (startup crashes, AV false positives) and slows launch
     console=False,
     icon="assets/icon.ico",
     version="version_info.txt",
@@ -69,7 +69,7 @@ coll = COLLECT(
     a.zipfiles,
     a.datas,
     strip=False,
-    upx=True,
+    upx=False,  # UPX breaks .NET/WebView2 DLLs (startup crashes, AV false positives) and slows launch
     upx_exclude=[],
     name="ThockFlow-Portable",
 )

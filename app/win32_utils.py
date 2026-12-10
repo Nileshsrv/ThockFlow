@@ -87,6 +87,48 @@ def is_session_locked() -> bool:
     return False
 
 
+def is_rect_visible_on_any_monitor(x: int, y: int, w: int, h: int, min_visible: int = 80) -> bool:
+    """True if the window's title-bar region (top strip) overlaps a connected monitor enough to grab it."""
+    if sys.platform != "win32":
+        return True
+    if w <= 0 or h <= 0:
+        return False
+    try:
+        from ctypes import wintypes
+
+        user32 = ctypes.windll.user32
+        user32.MonitorFromRect.argtypes = [ctypes.POINTER(wintypes.RECT), wintypes.DWORD]
+        user32.MonitorFromRect.restype = wintypes.HANDLE
+
+        class MONITORINFO(ctypes.Structure):
+            _fields_ = [
+                ("cbSize", wintypes.DWORD),
+                ("rcMonitor", wintypes.RECT),
+                ("rcWork", wintypes.RECT),
+                ("dwFlags", wintypes.DWORD),
+            ]
+
+        user32.GetMonitorInfoW.argtypes = [wintypes.HANDLE, ctypes.POINTER(MONITORINFO)]
+        user32.GetMonitorInfoW.restype = wintypes.BOOL
+
+        # Only the top 40px matter: that's where the user can grab and drag the window
+        title_bar = wintypes.RECT(x, y, x + w, y + 40)
+        MONITOR_DEFAULTTONULL = 0
+        hmon = user32.MonitorFromRect(ctypes.byref(title_bar), MONITOR_DEFAULTTONULL)
+        if not hmon:
+            return False
+        mi = MONITORINFO()
+        mi.cbSize = ctypes.sizeof(MONITORINFO)
+        if not user32.GetMonitorInfoW(hmon, ctypes.byref(mi)):
+            return False
+        work = mi.rcWork
+        overlap_w = min(x + w, work.right) - max(x, work.left)
+        # Small negative tolerance: maximized/snapped windows report y around -8
+        return overlap_w >= min_visible and (work.top - 16) <= y < (work.bottom - 20)
+    except Exception:
+        return True
+
+
 def is_high_contrast_or_transparency_disabled() -> bool:
     if sys.platform != "win32":
         return False
@@ -141,12 +183,12 @@ def apply_dwm_glass(title: str) -> bool:
 
 
 def set_start_with_windows(enabled: bool) -> bool:
-    """Add or remove ThockFlow from HKCU\\Software\\Microsoft\\CurrentVersion\\Run."""
+    """Add or remove ThockFlow from HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run."""
     if sys.platform != "win32":
         return False
     import winreg
 
-    run_key = r"Software\Microsoft\CurrentVersion\Run"
+    run_key = r"Software\Microsoft\Windows\CurrentVersion\Run"
     try:
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, run_key, 0, winreg.KEY_SET_VALUE) as key:
             if enabled:
